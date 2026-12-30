@@ -78,7 +78,8 @@ $('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/^[=+\-@\t\r]/,"'$&").rep
 $('print').onclick=()=>window.Android?Android.print():window.print();
 // ---------- tài khoản và đồng bộ ----------
 // Tệp vault.json (đã mã hoá) nằm ở kho công khai; một khoá dữ liệu chung, mỗi người mở bằng mật khẩu riêng.
-const SYNC='ldt2304/banhbao-data', MIN=12;
+const SYNC='ldt2304/banhbao-data', MIN=8, TK='banhbao.token';
+const tok=()=>localStorage.getItem(TK)||'';
 let me=null;
 const ROLE={admin:'Quản lý',editor:'Được nhập số đo',viewer:'Chỉ xem'};
 const rand=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -91,34 +92,44 @@ const active=()=>vault.users.filter(u=>!u.del);
 function mergeUsers(list){const map=new Map(vault.users.map(u=>[u.name,u]));
  for(const u of list){const o=map.get(u.name);if(!o||u.at>o.at)map.set(u.name,u)}vault.users=[...map.values()]}
 
-async function gh(token,opt={}){const url='https://api.github.com/repos/'+SYNC+'/contents/vault.json';
- const head={Accept:'application/vnd.github+json'};if(token)head.Authorization='Bearer '+token;
- let r=await fetch(url,{cache:'no-store',...opt,headers:head});
- if(r.status===401&&!opt.method){delete head.Authorization;r=await fetch(url,{cache:'no-store',headers:head})}return r}
-async function pull(token){const r=await gh(token);if(r.status===404)return{};if(!r.ok)throw Error('không đọc được kho ('+r.status+')');
- const j=await r.json(),v=JSON.parse(new TextDecoder().decode(un64(j.content.replace(/\s/g,''))));
- if(v.v!==2||!Array.isArray(v.users))throw Error('tệp trên kho không đúng định dạng');return{v,sha:j.sha}}
+async function gh(path,opt={},token=tok()){let r;
+ try{r=await fetch('https://api.github.com/repos/'+SYNC+path,{cache:'no-store',...opt,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token}})}catch(e){throw Error('chưa có mạng')}
+ if(r.status===401)throw Error('token sai hoặc đã hết hạn');return r}
+async function file(name){const r=await gh('/contents/'+name);if(r.status===404)return{};if(!r.ok)throw Error('không đọc được kho ('+r.status+')');
+ const j=await r.json();return{sha:j.sha,json:JSON.parse(new TextDecoder().decode(un64(j.content.replace(/\s/g,''))))}}
+async function pull(){const {json:v,sha}=await file('vault.json');
+ if(v&&(v.v!==2||!Array.isArray(v.users)))throw Error('tệp trên kho không đúng định dạng');return{v,sha}}
+async function connect(token){const r=await gh('',{},token);if(!r.ok)throw Error('token không mở được kho '+SYNC);localStorage.setItem(TK,token)}
+// dạng chuẩn để chỉ ghi lên GitHub khi thật sự có thay đổi
+const canon=(d,users)=>JSON.stringify([d.profile&&[d.profile.name,d.profile.dob,d.profile.bo||0,d.profile.me||0],
+ d.records.map(r=>[r.id,r.h,r.w,!!r.del,r.note||'',r.at||0]).sort(),users.map(u=>[u.name,u.at||0]).sort()]);
+const chip=t=>{$('chip').textContent=t};
+const stamp=()=>new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 
-async function doSync(){if(!me)return;
- for(let i=0;i<3;i++){const {v,sha}=await pull(state.gh.token);
-  if(v){if(v.id!==vault.id)throw Error('kho đang chứa dữ liệu của một bộ tài khoản khác');
-   const remote=await open_(v,key);merge(remote);if((remote.gh?.at||0)>state.gh.at)state.gh=remote.gh;mergeUsers(v.users)}
+async function doSync(){if(!me)return;if(!tok()){chip('☁️ Chưa kết nối đồng bộ');return}
+ chip('☁️ Đang đồng bộ…');
+ for(let i=0;i<3;i++){const before=canon(state,vault.users),{v,sha}=await pull();let remoteState='';
+  if(v){if(v.id!==vault.id)throw Error('kho dùng bộ tài khoản khác, hãy đăng xuất rồi đăng nhập bằng tài khoản trên GitHub');
+   const remote=await open_(v,key);remoteState=canon(remote,v.users);merge(remote);mergeUsers(v.users)}
+  else{const old=await file('data.json');if(old.json)merge(old.json)} // số đo do bản cũ lưu
   const mine=active().find(u=>u.name===me.name);
   if(!mine){await session('delete');location.reload();return}
-  me=mine;await save();apply();
-  if(me.role==='viewer'||!state.gh.token){say(v?'✅ Đã cập nhật từ GitHub':'');return}
-  if(active().some(u=>u.weak))throw Error('mọi tài khoản cần mật khẩu từ '+MIN+' ký tự trước khi đưa dữ liệu lên mạng');
-  const w=await gh(state.gh.token,{method:'PUT',body:JSON.stringify({message:'Cập nhật dữ liệu',content:b64(enc.encode(JSON.stringify(vault))),sha})});
-  if(w.ok){say('✅ Đã đồng bộ GitHub');return}
-  if(w.status!==409&&w.status!==422)throw Error('lỗi ghi '+w.status+', kiểm tra kho '+SYNC+' và quyền của token')}
+  me=mine;const now=canon(state,vault.users);
+  if(now!==before){await save();apply()}
+  if(me.role!=='viewer'&&now!==remoteState){
+   const w=await gh('/contents/vault.json',{method:'PUT',body:JSON.stringify({message:'Cập nhật dữ liệu',content:b64(enc.encode(JSON.stringify(vault))),sha})});
+   if(w.status===409||w.status===422)continue;
+   if(!w.ok)throw Error('lỗi ghi '+w.status+', token cần quyền Contents: Read and write')}
+  chip('☁️ Đã đồng bộ '+stamp());return}
  throw Error('dữ liệu đang bị thay đổi, thử lại sau')}
 let busy=Promise.resolve();
-var sync=()=>busy=busy.then(doSync).catch(e=>say('⚠️ Chưa đồng bộ: '+e.message+' (dữ liệu vẫn lưu trên máy)'));
+var sync=()=>busy=busy.then(doSync).catch(e=>chip('⚠️ Chưa đồng bộ: '+e.message));
 
 async function unlock(v,name,pw){const u=v.users.find(x=>x.name===name&&!x.del);if(!u)throw 0;
  const raw=await openKey(u,pw),k=await dataKey(raw);return{u,raw,k,data:await open_(v,k)}}
 async function login(name,pw){
- let remote;try{remote=(await pull()).v}catch(e){if(!vault)throw Error('Cần có mạng để đăng nhập lần đầu trên máy này: '+e.message)}
+ const t=$('lt').value.trim();if(t)await connect(t);
+ let remote;if(tok())try{remote=(await pull()).v}catch(e){if(!vault)throw e}
  if(remote){
   if(vault&&vault.id===remote.id)mergeUsers(remote.users);
   else{let r;try{r=await unlock(remote,name,pw)}catch(e){if(!vault)throw 0}
@@ -127,19 +138,19 @@ async function login(name,pw){
     if(local){try{let old;if(local.users)old=(await unlock(local,name,pw)).data;else old=await open_(local,await derive(pw,un64(local.salt)));merge(old)}
      catch(e){if(!confirm('Máy này có dữ liệu của một tài khoản khác. Thay bằng dữ liệu trên GitHub?'))throw 0}}
     await save();return r.u}}}
- if(!vault){if(!$('p2').value)throw Error('Chưa thấy dữ liệu trên GitHub. Để tạo tài khoản mới, hãy nhập lại mật khẩu ở ô bên dưới.');if(pw.length<MIN)throw Error('Mật khẩu mới cần từ '+MIN+' ký tự');
+ if(!vault){if(!$('p2').value)throw Error('Chưa thấy tài khoản nào. Nếu máy khác đã có, hãy dán token. Nếu tạo mới, hãy nhập lại mật khẩu.');if(pw.length<MIN)throw Error('Mật khẩu mới cần từ '+MIN+' ký tự');
   const raw=rand(32),u=await makeUser(name,'admin',pw,raw);key=await dataKey(raw);vault={v:2,id:b64(rand(12)),users:[u]};state=blank();await save();return u}
  if(!vault.users){if(name!==vault.user)throw 0;const old=await derive(pw,un64(vault.salt));state=await open_(vault,old);
-  state.gh={token:'',at:0};const raw=rand(32),u=await makeUser(name,'admin',pw,raw);key=await dataKey(raw);vault={v:2,id:b64(rand(12)),users:[u]};await save();return u}
+  const raw=rand(32),u=await makeUser(name,'admin',pw,raw);key=await dataKey(raw);vault={v:2,id:b64(rand(12)),users:[u]};await save();return u}
  const r=await unlock(vault,name,pw);key=r.k;state=r.data;return r.u}
 
 $('authForm').onsubmit=async e=>{e.preventDefault();say('Đang đăng nhập…');const name=$('u').value.trim(),pw=$('p').value;
  if(!vault&&$('p2').value&&pw!==$('p2').value){say('Hai mật khẩu chưa khớp');return}
  try{me=await login(name,pw)}catch(err){say(err&&err.message&&err.name==='Error'?err.message:'Sai tên đăng nhập hoặc mật khẩu');return}
  if($('remember').checked)await session('put',{k:key,u:me.name});else await session('delete');
- $('p').value=$('p2').value='';say('');enter();sync()};
+ $('p').value=$('p2').value=$('lt').value='';say('');enter();sync()};
 function authView(){$('authTitle').textContent='🔐 Đăng nhập';$('authBtn').textContent='Đăng nhập';
- $('setup').classList.toggle('hide',!!vault);$('reset').classList.toggle('hide',!vault)}
+ $('tokenBox').classList.toggle('hide',!!tok());$('setup').classList.toggle('hide',!!vault);$('reset').classList.toggle('hide',!vault)}
 
 const m=$('main');
 m.append(extra('more',`<h2>👨‍👩‍👦 Tài khoản người nhà</h2><div id="userList"></div>
@@ -152,15 +163,18 @@ $('pwForm').insertAdjacentHTML('afterbegin','<label for="cp">Mật khẩu hiện
 $('pwForm').closest('section').insertAdjacentHTML('afterbegin','<p id="who" style="margin-bottom:10px;font-weight:700"></p>');
 $('ghForm').closest('details').id='sysData';
 $('token').placeholder='Để trống nếu đã lưu';
+$('ghForm').querySelector('#edit').insertAdjacentHTML('beforebegin','<button type="button" class="alt" id="off">Ngắt kết nối máy này</button>');
+document.querySelector('header div').insertAdjacentHTML('beforeend','<div id="chip" class="muted" role="status"></div>');
+$('family').before($('ghForm').closest('details').parentElement);
 document.head.insertAdjacentHTML('beforeend',`<style>
-body:not(.role-admin) :is(#family,#sysData,#parents,#profileCard),
+body:not(.role-admin) :is(#family,#parents,#profileCard,#edit,#importBtn),
 body:not(.role-admin) [data-del],body.role-viewer [data-edit],body.role-viewer #nav [data-go=add]{display:none!important}
 .user{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #bfe0ff;padding:6px 0}</style>`);
 function apply(){if(!me)return;document.body.classList.remove('role-admin','role-editor','role-viewer');document.body.classList.add('role-'+me.role);
  $('who').textContent=`Đang đăng nhập: ${me.name} (${ROLE[me.role]})`;
- $('syncInfo').textContent=`Kho đồng bộ: ${SYNC} · Token: ${state.gh.token?'đã lưu':'chưa có'}`;
+ $('syncInfo').textContent=`Kho đồng bộ: ${SYNC} · Máy này: ${tok()?'đã kết nối':'chưa kết nối'}. Tự đồng bộ sau khi lưu và mỗi 30 giây.`;
  $('userList').innerHTML=active().map(u=>`<div class="user"><span><b>${esc(u.name)}</b><br><small>${ROLE[u.role]||''}</small></span>${u.role==='admin'?'':`<button type="button" class="alt mini" data-user="${esc(u.name)}">Xoá</button>`}</div>`).join('');
- if(state.profile){render();show(tab)}}
+ if(state.profile&&!document.activeElement?.matches('input,select')){const y=scrollY;render();show(tab);scrollTo(0,y)}}
 $('userList').onclick=async e=>{const n=e.target.dataset.user;if(me.role!=='admin'||!n||!confirm('Xoá tài khoản '+n+'?'))return;
  vault.users=vault.users.map(u=>u.name===n?{name:n,role:u.role,del:true,at:Date.now()}:u);await save();apply();sync()};
 $('userForm').onsubmit=async e=>{e.preventDefault();if(me.role!=='admin')return;const name=$('nu').value.trim();let raw;
@@ -169,10 +183,13 @@ $('userForm').onsubmit=async e=>{e.preventDefault();if(me.role!=='admin')return;
  mergeUsers([await makeUser(name,$('nr').value==='editor'?'editor':'viewer',$('npw').value,raw)]);await save();e.target.reset();apply();say('✅ Đã lưu tài khoản '+name);sync()};
 $('pwForm').onsubmit=async e=>{e.preventDefault();let raw;try{raw=await openKey(me,$('cp').value)}catch(err){say('Mật khẩu hiện tại không đúng');return}
  me=await makeUser(me.name,me.role,$('np').value,raw);mergeUsers([me]);await save();e.target.reset();say('🔑 Đã đổi mật khẩu');sync()};
-$('ghForm').onsubmit=async e=>{e.preventDefault();const t=$('token').value.trim();if(t){state.gh={token:t,at:Date.now()};$('token').value='';await save();apply()}
- if(!state.gh.token){say('Hãy dán token trước');return}sync()};
+$('ghForm').onsubmit=async e=>{e.preventDefault();const t=$('token').value.trim();
+ if(t){try{await connect(t)}catch(err){say(err.message);return}$('token').value='';say('✅ Đã kết nối');apply()}
+ if(!tok()){say('Hãy dán token trước');return}sync()};
+$('off').onclick=()=>{localStorage.removeItem(TK);apply();chip('☁️ Chưa kết nối đồng bộ')};
 const proEnter=enter;enter=()=>{proEnter();apply();if(!state.profile&&me.role!=='admin')say('Chưa có hồ sơ của bé, hãy nhờ tài khoản quản lý tạo trước.')};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)sync()});
+addEventListener('online',()=>sync());setInterval(()=>{if(me&&!document.hidden)sync()},30000);
 authView();
 // tự đăng nhập
 (async()=>{if(!vault||!vault.users)return;const s=await session('get');if(!s||!s.k)return;
