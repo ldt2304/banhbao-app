@@ -31,7 +31,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 function stat(label,v,unit,r,type){const [c,t]=judge(v,r,type);let g='';
  if(r){const [lo,md,hi]=r, sd=v<md?(v-md)/((md-lo)/2):(v-md)/((hi-md)/2), pos=Math.max(2,Math.min(98,50+sd*16.7));
-  const diff=v-md;g=`<div class="gauge"><i style="left:${pos}%"></i></div><small>Trung bình ${fmt(md)} (${diff>=0?'+':'−'}${fmt(Math.abs(diff))} ${unit})<br>Khoảng chuẩn ${fmt(lo)} – ${fmt(hi)}</small>`}
+  const diff=v-md;g=`<div class="gauge"><i style="left:${pos}%"></i></div><small>Trung bình ${fmt(md)} (${Math.round(diff*10)>=0?'+':'−'}${fmt(Math.abs(diff))} ${unit})<br>Khoảng chuẩn ${fmt(lo)} – ${fmt(hi)}</small>`}
  return `<div class="card stat">${label}<b>${fmt(v)} <small>${unit}</small></b><span class="tag ${c}">${t}</span>${g}</div>`}
 function chart(type,list){const dob=state.profile.dob, pts=list.map(r=>[months(dob,r.date),r[type]]);
  const ages=[...pts.map(p=>p[0]),months(dob,today())];
@@ -62,10 +62,10 @@ function render(){const p=state.profile;
 // ---------- GitHub ----------
 const isDate=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&!isNaN(day(s));
 function merge(x){if(!x||!Array.isArray(x.records))throw Error('Tệp dữ liệu không đúng định dạng');
- const p=x.profile;if(p&&typeof p.name==='string'&&isDate(p.dob)&&(!state.profile||(p.at||0)>state.profile.at))state.profile={name:p.name,dob:p.dob,at:p.at||0};
+ const p=x.profile;if(p&&typeof p.name==='string'&&isDate(p.dob)&&(!state.profile||(p.at||0)>state.profile.at))state.profile={name:p.name,dob:p.dob,at:p.at||0,bo:+p.bo||0,me:+p.me||0};
  const map=new Map(state.records.map(r=>[r.id,r]));
  for(const r of x.records){if(!r||!isDate(r.date)||!(r.h>0)||!(r.w>0))continue;const o=map.get(r.id);
-  if(!o||(r.at||0)>o.at)map.set(r.id,{id:String(r.id),date:r.date,h:+r.h,w:+r.w,del:!!r.del,at:r.at||0})}
+  if(!o||(r.at||0)>o.at)map.set(r.id,{id:String(r.id),date:r.date,h:+r.h,w:+r.w,del:!!r.del,note:String(r.note||'').slice(0,200),at:r.at||0})}
  state.records=[...map.values()]}
 const backup=()=>JSON.stringify({profile:state.profile,records:state.records},null,2);
 let busy=Promise.resolve();
@@ -93,26 +93,28 @@ $('authForm').onsubmit=async e=>{e.preventDefault();say('');const u=$('u').value
   else{if(pw!==$('p2').value){say('Hai mật khẩu chưa khớp');return}
    const salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(pw,salt);vault={user:u,salt:b64(salt)};state=blank();await save()}
  }catch(err){say(crypto.subtle?'Sai tên đăng nhập hoặc mật khẩu':'Hãy mở ứng dụng qua https hoặc Chrome/Edge');return}
- $('p').value=$('p2').value='';$('auth').classList.add('hide');$('app').classList.remove('hide');render();sync()};
-$('reset').onclick=()=>{if(confirm('Xoá tài khoản và dữ liệu trên máy này? Dữ liệu chưa đồng bộ hoặc chưa sao lưu sẽ mất.')){localStorage.removeItem(KEY);location.reload()}};
-$('logout').onclick=()=>location.reload();
-$('profileForm').onsubmit=async e=>{e.preventDefault();state.profile={name:$('name').value.trim(),dob:$('dob').value,at:Date.now()};await save();render();sync()};
+ if($('remember').checked)await session('put',key);
+ $('p').value=$('p2').value='';enter()};
+function enter(){$('auth').classList.add('hide');$('app').classList.remove('hide');render();sync()}
+$('reset').onclick=()=>{if(confirm('Xoá tài khoản và dữ liệu trên máy này? Dữ liệu chưa đồng bộ hoặc chưa sao lưu sẽ mất.')){localStorage.removeItem(KEY);session('delete').then(()=>location.reload())}};
+$('logout').onclick=()=>session('delete').then(()=>location.reload());
+$('profileForm').onsubmit=async e=>{e.preventDefault();state.profile={...state.profile,name:$('name').value.trim(),dob:$('dob').value,at:Date.now()};await save();render();sync()};
 $('edit').onclick=()=>{$('profileCard').classList.remove('hide');$('profileCard').scrollIntoView()};
 $('addForm').onsubmit=async e=>{e.preventDefault();const num=id=>Number($(id).value.trim().replace(',','.')),h=num('h'),w=num('w'),date=$('d').value;
  if(!(h>=40&&h<=200)||!(w>=2&&w<=150)){say('Kiểm tra lại: chiều cao 40–200 cm, cân nặng 2–150 kg');return}
  if(date<state.profile.dob||date>today()){say('Ngày đo phải từ ngày sinh đến hôm nay');return}
  // mỗi ngày một số đo: nhập lại cùng ngày sẽ ghi đè
- const old=state.records.find(r=>r.date===date);const rec={id:date,date,h,w,del:false,at:Date.now()};
- old?Object.assign(old,rec):state.records.push(rec);await save();$('h').value=$('w').value='';say('🎉 Đã lưu số đo');render();sync()};
+ const old=state.records.find(r=>r.date===date);const rec={id:date,date,h,w,del:false,note:$('note').value.trim(),at:Date.now()};
+ old?Object.assign(old,rec):state.records.push(rec);await save();$('h').value=$('w').value=$('note').value='';say('🎉 Đã lưu số đo');render();sync()};
 $('rows').onclick=async e=>{const id=e.target.dataset.del;if(!id||!confirm('Xoá số đo này?'))return;
  Object.assign(state.records.find(r=>r.id===id),{del:true,at:Date.now()});await save();render();sync()};
 $('ghForm').onsubmit=async e=>{e.preventDefault();state.gh={repo:$('repo').value.trim(),token:$('token').value.trim()};await save();say('Đã lưu cấu hình');sync()};
-$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backup()],{type:'application/json'}));a.download='banhbao-saoluu.json';a.click()};
+$('export').onclick=()=>download('banhbao-saoluu.json','application/json',backup());
 $('importBtn').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()));await save();render();say('Đã nhập dữ liệu');sync()}catch(err){say('Không đọc được tệp: '+err.message)}e.target.value=''};
 // nghiêng 3D theo chuột
 if(matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches)document.addEventListener('mousemove',e=>{
  document.querySelectorAll('.card').forEach(c=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
   c.style.transform=Math.abs(x)<.5&&Math.abs(y)<.5?`rotateY(${x*4}deg) rotateX(${-y*4}deg) translateY(-3px)`:''})});
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+if(!window.Android&&'serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 authView();

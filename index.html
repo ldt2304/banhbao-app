@@ -66,6 +66,7 @@ details summary{cursor:pointer;font-weight:700}
 <div id="setup">
 <label for="p2">Nhập lại mật khẩu</label><input id="p2" type="password" autocomplete="new-password">
 </div>
+<label class="check"><input type="checkbox" id="remember" checked> Ghi nhớ đăng nhập trên máy này</label>
 <button id="authBtn"></button>
 <button type="button" id="reset" class="alt hide">Quên mật khẩu</button>
 </form>
@@ -90,6 +91,7 @@ details summary{cursor:pointer;font-weight:700}
 <div><label for="h">Chiều cao (cm)</label><input id="h" inputmode="decimal" placeholder="VD: 127,5" required></div>
 <div><label for="w">Cân nặng (kg)</label><input id="w" inputmode="decimal" placeholder="VD: 25,4" required></div>
 </div>
+<label for="note">Ghi chú (không bắt buộc)</label><input id="note" maxlength="200" placeholder="VD: vừa ốm dậy, bắt đầu học bơi">
 <button id="addBtn">Lưu số đo</button>
 </form>
 </section>
@@ -114,5 +116,6 @@ details summary{cursor:pointer;font-weight:700}
 </main>
 <script src="chuan.js"></script>
 <script src="app.js"></script>
+<script src="pro.js"></script>
 </body>
 </html>
