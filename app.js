@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id), KEY='banhbao.vault', enc=new TextEncoder();
 let key, vault=JSON.parse(localStorage.getItem(KEY)||'null'), state;
-const blank=()=>({profile:null,records:[],gh:{repo:'',token:''}});
+const blank=()=>({profile:null,records:[],gh:{token:'',at:0}});
 const say=t=>$('msg').textContent=t;
 const b64=u=>{let s='';new Uint8Array(u).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
 const un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -48,7 +48,7 @@ function chart(type,list){const dob=state.profile.dob, pts=list.map(r=>[months(d
  return `<svg class="chart" viewBox="0 0 400 222" font-size="10" fill="#47668c" role="img" aria-label="Biểu đồ tăng trưởng">${s}</svg>`}
 function render(){const p=state.profile;
  $('profileCard').classList.toggle('hide',!!p);$('main').classList.toggle('hide',!p);
- $('repo').value=state.gh.repo;$('token').value=state.gh.token;if(!p)return;
+ if(!p)return;
  $('name').value=p.name;$('dob').value=p.dob;$('d').min=p.dob;$('d').max=today();if(!$('d').value)$('d').value=today();
  $('title').textContent=p.name;$('sub').textContent=`Sinh ngày ${vn(p.dob)} · ${ageText(months(p.dob,today()))}`;
  const list=live(),last=list[list.length-1];
@@ -68,33 +68,9 @@ function merge(x){if(!x||!Array.isArray(x.records))throw Error('Tệp dữ liệ
   if(!o||(r.at||0)>o.at)map.set(r.id,{id:String(r.id),date:r.date,h:+r.h,w:+r.w,del:!!r.del,note:String(r.note||'').slice(0,200),at:r.at||0})}
  state.records=[...map.values()]}
 const backup=()=>JSON.stringify({profile:state.profile,records:state.records},null,2);
-let busy=Promise.resolve();
-const sync=()=>busy=busy.then(doSync).catch(e=>say('⚠️ Chưa đồng bộ: '+e.message+' (dữ liệu vẫn lưu trên máy)'));
-async function doSync(){const {repo,token}=state.gh;if(!repo||!token)return;
- if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw Error('tên kho phải dạng tài-khoản/tên-kho');
- say('Đang đồng bộ…');
- const api=(path,opt={})=>fetch('https://api.github.com/repos/'+repo+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
- const info=await api('');if(!info.ok)throw Error('không mở được kho, kiểm tra tên kho và token');
- if(!(await info.json()).private)throw Error('kho đang CÔNG KHAI, hãy chuyển sang Private');
- for(let i=0;i<3;i++){const r=await api('/contents/data.json');let sha;
-  if(r.ok){const j=await r.json();sha=j.sha;merge(JSON.parse(new TextDecoder().decode(un64(j.content.replace(/\s/g,'')))))}
-  else if(r.status!==404)throw Error('lỗi đọc '+r.status);
-  const w=await api('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'Cập nhật số đo',content:b64(enc.encode(backup())),sha})});
-  if(w.ok){await save();render();say('✅ Đã đồng bộ GitHub');return}
-  if(w.status!==409&&w.status!==422)throw Error('lỗi ghi '+w.status+', token cần quyền Contents: Read and write')}
- throw Error('dữ liệu đang bị thay đổi, thử lại sau')}
-
 // ---------- sự kiện ----------
 function authView(){$('authTitle').textContent=vault?'🔐 Đăng nhập':'🌟 Tạo tài khoản';$('authBtn').textContent=vault?'Đăng nhập':'Tạo tài khoản';
  $('setup').classList.toggle('hide',!!vault);$('reset').classList.toggle('hide',!vault)}
-$('authForm').onsubmit=async e=>{e.preventDefault();say('');const u=$('u').value.trim(),pw=$('p').value;
- try{if(vault){if(u!==vault.user)throw 0;key=await derive(pw,un64(vault.salt));
-   state=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(vault.iv)},key,un64(vault.data))))}
-  else{if(pw!==$('p2').value){say('Hai mật khẩu chưa khớp');return}
-   const salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(pw,salt);vault={user:u,salt:b64(salt)};state=blank();await save()}
- }catch(err){say(crypto.subtle?'Sai tên đăng nhập hoặc mật khẩu':'Hãy mở ứng dụng qua https hoặc Chrome/Edge');return}
- if($('remember').checked)await session('put',key);
- $('p').value=$('p2').value='';enter()};
 function enter(){$('auth').classList.add('hide');$('app').classList.remove('hide');render();sync()}
 $('reset').onclick=()=>{if(confirm('Xoá tài khoản và dữ liệu trên máy này? Dữ liệu chưa đồng bộ hoặc chưa sao lưu sẽ mất.')){localStorage.removeItem(KEY);session('delete').then(()=>location.reload())}};
 $('logout').onclick=()=>session('delete').then(()=>location.reload());
@@ -108,7 +84,6 @@ $('addForm').onsubmit=async e=>{e.preventDefault();const num=id=>Number($(id).va
  old?Object.assign(old,rec):state.records.push(rec);await save();$('h').value=$('w').value=$('note').value='';say('🎉 Đã lưu số đo');render();sync()};
 $('rows').onclick=async e=>{const id=e.target.dataset.del;if(!id||!confirm('Xoá số đo này?'))return;
  Object.assign(state.records.find(r=>r.id===id),{del:true,at:Date.now()});await save();render();sync()};
-$('ghForm').onsubmit=async e=>{e.preventDefault();state.gh={repo:$('repo').value.trim(),token:$('token').value.trim()};await save();say('Đã lưu cấu hình');sync()};
 $('export').onclick=()=>download('banhbao-saoluu.json','application/json',backup());
 $('importBtn').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()));await save();render();say('Đã nhập dữ liệu');sync()}catch(err){say('Không đọc được tệp: '+err.message)}e.target.value=''};

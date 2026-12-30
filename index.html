@@ -62,7 +62,7 @@ details summary{cursor:pointer;font-weight:700}
 <h2 id="authTitle"></h2>
 <form id="authForm">
 <label for="u">Tên đăng nhập</label><input id="u" autocomplete="username" required>
-<label for="p">Mật khẩu (từ 8 ký tự)</label><input id="p" type="password" autocomplete="current-password" minlength="8" required>
+<label for="p">Mật khẩu (tài khoản mới: từ 12 ký tự)</label><input id="p" type="password" autocomplete="current-password" minlength="8" required>
 <div id="setup">
 <label for="p2">Nhập lại mật khẩu</label><input id="p2" type="password" autocomplete="new-password">
 </div>
@@ -102,9 +102,9 @@ details summary{cursor:pointer;font-weight:700}
 <section class="card">
 <details><summary>☁️ Đồng bộ GitHub và sao lưu</summary>
 <form id="ghForm">
-<label for="repo">Kho dữ liệu riêng tư (tài-khoản/tên-kho)</label><input id="repo" placeholder="vd: lt/banhbao-data" autocapitalize="off">
+<p id="syncInfo" class="muted"></p>
 <label for="token">Fine-grained token</label><input id="token" type="password" autocomplete="off">
-<button>Lưu và đồng bộ</button><button type="button" class="alt" id="edit">Sửa hồ sơ</button>
+<button>Đồng bộ ngay</button><button type="button" class="alt" id="edit">Sửa hồ sơ</button>
 <button type="button" class="alt" id="export">Xuất sao lưu</button><button type="button" class="alt" id="importBtn">Nhập sao lưu</button>
 <input type="file" id="file" accept=".json,application/json" class="hide">
 </form></details>
@@ -114,8 +114,8 @@ details summary{cursor:pointer;font-weight:700}
 <div id="msg" role="status"></div>
 <p class="muted">Số liệu chuẩn bé trai 0–10 tuổi theo bảng bạn cung cấp. Kết quả chỉ để tham khảo, không thay cho bác sĩ.</p>
 </main>
-<script src="chuan.js"></script>
-<script src="app.js"></script>
-<script src="pro.js"></script>
+<script src="chuan.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="pro.js?v=3"></script>
 </body>
 </html>
