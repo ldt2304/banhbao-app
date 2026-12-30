@@ -78,7 +78,7 @@ $('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/^[=+\-@\t\r]/,"'$&").rep
 $('print').onclick=()=>window.Android?Android.print():window.print();
 // ---------- tài khoản và đồng bộ ----------
 // Tệp vault.json (đã mã hoá) nằm ở kho công khai; một khoá dữ liệu chung, mỗi người mở bằng mật khẩu riêng.
-const SYNC='ldt2304/banhbao-sync', MIN=12;
+const SYNC='ldt2304/banhbao-data', MIN=12;
 let me=null;
 const ROLE={admin:'Quản lý',editor:'Được nhập số đo',viewer:'Chỉ xem'};
 const rand=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -127,7 +127,7 @@ async function login(name,pw){
     if(local){try{let old;if(local.users)old=(await unlock(local,name,pw)).data;else old=await open_(local,await derive(pw,un64(local.salt)));merge(old)}
      catch(e){if(!confirm('Máy này có dữ liệu của một tài khoản khác. Thay bằng dữ liệu trên GitHub?'))throw 0}}
     await save();return r.u}}}
- if(!vault){if(pw.length<MIN)throw Error('Mật khẩu mới cần từ '+MIN+' ký tự');
+ if(!vault){if(!$('p2').value)throw Error('Chưa thấy dữ liệu trên GitHub. Để tạo tài khoản mới, hãy nhập lại mật khẩu ở ô bên dưới.');if(pw.length<MIN)throw Error('Mật khẩu mới cần từ '+MIN+' ký tự');
   const raw=rand(32),u=await makeUser(name,'admin',pw,raw);key=await dataKey(raw);vault={v:2,id:b64(rand(12)),users:[u]};state=blank();await save();return u}
  if(!vault.users){if(name!==vault.user)throw 0;const old=await derive(pw,un64(vault.salt));state=await open_(vault,old);
   state.gh={token:'',at:0};const raw=rand(32),u=await makeUser(name,'admin',pw,raw);key=await dataKey(raw);vault={v:2,id:b64(rand(12)),users:[u]};await save();return u}
