@@ -348,7 +348,7 @@ async function file(name){const r=await gh('/contents/'+name);if(r.status===404)
  const j=await r.json();return{sha:j.sha,json:JSON.parse(new TextDecoder().decode(un64(j.content.replace(/\s/g,''))))}}
 async function pull(){const {json:v,sha}=await file('vault.json');
  if(v&&(v.v!==2||!Array.isArray(v.users)))throw Error('tệp trên kho không đúng định dạng');return{v,sha}}
-async function connect(token){const r=await gh('',{},token);if(!r.ok)throw Error('token không mở được kho '+SYNC);localStorage.setItem(TK,token)}
+async function connect(token){if(!/^[A-Za-z0-9_]+$/.test(token))throw Error('token có ký tự lạ, hãy sao chép lại');const r=await gh('',{},token);if(!r.ok)throw Error('token không mở được kho '+SYNC);localStorage.setItem(TK,token)}
 // dạng chuẩn để chỉ ghi lên GitHub khi thật sự có thay đổi
 const canon=(d,users)=>JSON.stringify([d.profile&&[d.profile.name,d.profile.dob,d.profile.bo||0,d.profile.me||0],
  d.records.map(r=>[r.id,r.h,r.w,!!r.del,r.note||'',r.at||0]).sort(),users.map(u=>[u.name,u.at||0]).sort()]);
@@ -358,7 +358,7 @@ const stamp=()=>new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-
 async function doSync(){if(!me)return;if(!tok()){chip('☁️ Chưa kết nối đồng bộ');return}
  chip('☁️ Đang đồng bộ…');
  for(let i=0;i<3;i++){const before=canon(state,vault.users),{v,sha}=await pull();let remoteState='';
-  if(v){if(v.id!==vault.id)throw Error('kho dùng bộ tài khoản khác, hãy đăng xuất rồi đăng nhập bằng tài khoản trên GitHub');
+  if(v){if(v.id!==vault.id){switchAccount();return}
    const remote=await open_(v,key);remoteState=canon(remote,v.users);merge(remote);mergeUsers(v.users)}
   else{const old=await file('data.json');if(old.json)merge(old.json)} // số đo do bản cũ lưu
   const mine=active().find(u=>u.name===me.name);
@@ -367,10 +367,14 @@ async function doSync(){if(!me)return;if(!tok()){chip('☁️ Chưa kết nối 
   if(now!==before){await save();apply()}
   if(me.role!=='viewer'&&now!==remoteState){
    const w=await gh('/contents/vault.json',{method:'PUT',body:JSON.stringify({message:'Cập nhật dữ liệu',content:b64(enc.encode(JSON.stringify(vault))),sha})});
-   if(w.status===409||w.status===422)continue;
+   if(w.status===409||w.status===422){await new Promise(r=>setTimeout(r,1500*(i+1)));continue}
    if(!w.ok)throw Error('lỗi ghi '+w.status+', token cần quyền Contents: Read and write')}
   chip('☁️ Đã đồng bộ '+stamp());return}
  throw Error('dữ liệu đang bị thay đổi, thử lại sau')}
+let pending=null;
+function switchAccount(){pending=state;me=null;vault=null;session('delete');
+ document.body.classList.remove('in');$('app').classList.add('hide');$('auth').classList.remove('hide');authView();$('setup').classList.add('hide');
+ $('p').value='';say('Máy này đang dùng tài khoản khác với GitHub. Hãy đăng nhập bằng tài khoản đã tạo trên máy chính, số đo trên máy này sẽ được gộp vào.')}
 let busy=Promise.resolve();
 var sync=()=>busy=busy.then(doSync).catch(e=>chip('⚠️ Chưa đồng bộ: '+e.message));
 
@@ -378,7 +382,7 @@ async function unlock(v,name,pw){const u=v.users.find(x=>x.name===name&&!x.del);
  const raw=await openKey(u,pw),k=await dataKey(raw);return{u,raw,k,data:await open_(v,k)}}
 async function login(name,pw){
  const t=$('lt').value.trim();if(t)await connect(t);
- let remote;if(tok())try{remote=(await pull()).v}catch(e){if(!vault)throw e}
+ let remote;if(tok())try{remote=(await pull()).v}catch(e){if(!vault){$('tokenBox').classList.remove('hide');throw e}}
  if(remote){
   if(vault&&vault.id===remote.id)mergeUsers(remote.users);
   else{let r;try{r=await unlock(remote,name,pw)}catch(e){if(!vault)throw 0}
@@ -395,7 +399,7 @@ async function login(name,pw){
 
 $('authForm').onsubmit=async e=>{e.preventDefault();say('Đang đăng nhập…');const name=$('u').value.trim(),pw=$('p').value;
  if(!vault&&$('p2').value&&pw!==$('p2').value){say('Hai mật khẩu chưa khớp');return}
- try{me=await login(name,pw)}catch(err){say(err&&err.message&&err.name==='Error'?err.message:'Sai tên đăng nhập hoặc mật khẩu');return}
+ try{if(pending&&!(await pull()).v)throw Error('Không thấy tài khoản trên GitHub');me=await login(name,pw);if(pending){merge(pending);await save();pending=null}}catch(err){say(err&&err.message&&err.name==='Error'?err.message:'Sai tên đăng nhập hoặc mật khẩu');return}
  if($('remember').checked)await session('put',{k:key,u:me.name});else await session('delete');
  $('p').value=$('p2').value=$('lt').value='';say('');enter();sync()};
 function authView(){$('authTitle').textContent='🔐 Đăng nhập';$('authBtn').textContent='Đăng nhập';
@@ -438,6 +442,7 @@ $('ghForm').onsubmit=async e=>{e.preventDefault();const t=$('token').value.trim(
 $('off').onclick=()=>{localStorage.removeItem(TK);apply();chip('☁️ Chưa kết nối đồng bộ')};
 const proEnter=enter;enter=()=>{proEnter();apply();if(!state.profile&&me.role!=='admin')say('Chưa có hồ sơ của bé, hãy nhờ tài khoản quản lý tạo trước.')};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)sync()});
+$('chip').onclick=()=>sync();
 addEventListener('online',()=>sync());setInterval(()=>{if(me&&!document.hidden)sync()},30000);
 authView();
 // tự đăng nhập
