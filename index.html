@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com">
+<meta name="theme-color" content="#5ab8ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bánh Bao">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Bánh Bao Lớn Khôn</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:ui-rounded,"SF Pro Rounded","Segoe UI",Roboto,sans-serif;color:#12386b;min-height:100vh;background:linear-gradient(160deg,#8fd3ff,#b9e8ff 40%,#c9f7e4) fixed;padding:16px 14px calc(30px + env(safe-area-inset-bottom));overflow-x:hidden}
+.bubble{position:fixed;border-radius:50%;z-index:-1;background:radial-gradient(circle at 30% 30%,#fff,#7cc8ff55 45%,#3b8cff22);box-shadow:inset -8px -10px 20px #2f7de933;animation:float 9s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-34px) translateX(12px)}}
+main{max-width:760px;margin:auto;perspective:1200px}
+.card{background:linear-gradient(145deg,#ffffffb8,#ffffff66);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1.5px solid #fff;border-radius:28px;padding:18px;margin-bottom:16px;box-shadow:0 8px 0 #5aa9e633,0 18px 36px #1d5fa82e,inset 0 2px 0 #fff;transition:transform .2s}
+header{display:flex;align-items:center;gap:14px}
+.mascot{width:86px;height:86px;flex:none;animation:float 5s ease-in-out infinite;filter:drop-shadow(0 10px 8px #1d5fa844)}
+h1{font-size:1.45rem;color:#0d4f9e;text-shadow:0 2px 0 #fff}h2{font-size:1.1rem;margin-bottom:10px}
+small,.muted{color:#47668c;font-size:.85rem}
+label{display:block;font-weight:600;font-size:.85rem;margin:10px 0 4px}
+input{width:100%;font:inherit;font-size:16px;padding:11px 14px;border-radius:16px;border:2px solid #bfe0ff;background:#ffffffd9;color:inherit}
+input:focus{outline:3px solid #5ab8ff;border-color:transparent}
+button{font:inherit;font-weight:700;border:0;border-radius:18px;padding:12px 18px;color:#fff;background:linear-gradient(#63c2ff,#2e86ee);box-shadow:0 5px 0 #1c62bd,inset 0 2px 0 #ffffff88;cursor:pointer;margin:12px 8px 4px 0}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #1c62bd}
+button.alt{background:linear-gradient(#fff,#e4f3ff);color:#1c62bd;box-shadow:0 5px 0 #a9cdee}
+button.mini{padding:5px 10px;margin:0 2px;font-size:.8rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{text-align:center}.stat b{display:block;font-size:2rem;color:#0d4f9e}
+.tag{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;font-size:.82rem}
+.ok{background:#c8f5d4;color:#11673a}.low,.high{background:#ffe3b0;color:#854a00}.na{background:#e3ebf5;color:#47668c}
+.gauge{position:relative;height:14px;border-radius:9px;margin:14px 4px 4px;background:linear-gradient(90deg,#ffc65c 0 16.6%,#6fdc98 16.6% 83.4%,#ffc65c 83.4%)}
+.gauge i{position:absolute;top:-5px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#2e86ee);box-shadow:0 3px 6px #0005}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.88rem}td,th{padding:8px 5px;text-align:center;border-bottom:1px solid #bfe0ff;white-space:nowrap}
+svg.chart{width:100%;height:auto}
+.hide{display:none}#msg{min-height:1.2em;font-weight:700;color:#a33a00;margin-top:8px}
+details summary{cursor:pointer;font-weight:700}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bubble" style="width:150px;height:150px;left:-40px;top:12%"></div>
+<div class="bubble" style="width:90px;height:90px;right:4%;top:6%;animation-delay:-3s"></div>
+<div class="bubble" style="width:200px;height:200px;right:-60px;bottom:5%;animation-delay:-5s"></div>
+<div class="bubble" style="width:70px;height:70px;left:12%;bottom:12%;animation-delay:-7s"></div>
+<main>
+<header class="card">
+<svg class="mascot" viewBox="0 0 100 100" aria-hidden="true">
+<defs><radialGradient id="g" cx="35%" cy="30%" r="75%"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffdcae"/></radialGradient></defs>
+<path d="M50 14C57 26 93 34 93 65c0 20-20 27-43 27S7 85 7 65C7 34 43 26 50 14Z" fill="url(#g)"/>
+<path d="M50 16q-3 12-13 17M50 16q3 12 13 17" fill="none" stroke="#e8b77d" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="35" cy="60" r="5" fill="#243b5e"/><circle cx="65" cy="60" r="5" fill="#243b5e"/><circle cx="37" cy="58" r="1.6" fill="#fff"/><circle cx="67" cy="58" r="1.6" fill="#fff"/>
+<circle cx="25" cy="71" r="6" fill="#ff9d9d" opacity=".6"/><circle cx="75" cy="71" r="6" fill="#ff9d9d" opacity=".6"/>
+<path d="M41 70q9 10 18 0" fill="none" stroke="#243b5e" stroke-width="3" stroke-linecap="round"/></svg>
+<div><h1 id="title">Bánh Bao Lớn Khôn</h1><div id="sub" class="muted">Sổ theo dõi chiều cao, cân nặng</div></div>
+</header>
+
+<section id="auth" class="card">
+<h2 id="authTitle"></h2>
+<form id="authForm">
+<label for="u">Tên đăng nhập</label><input id="u" autocomplete="username" required>
+<label for="p">Mật khẩu (từ 8 ký tự)</label><input id="p" type="password" autocomplete="current-password" minlength="8" required>
+<div id="setup">
+<label for="p2">Nhập lại mật khẩu</label><input id="p2" type="password" autocomplete="new-password">
+</div>
+<button id="authBtn"></button>
+<button type="button" id="reset" class="alt hide">Quên mật khẩu</button>
+</form>
+</section>
+
+<div id="app" class="hide">
+<section id="profileCard" class="card">
+<h2>👦 Hồ sơ của bé</h2>
+<form id="profileForm">
+<label for="name">Họ và tên</label><input id="name" required>
+<label for="dob">Ngày sinh (bé trai)</label><input id="dob" type="date" required>
+<button>Lưu hồ sơ</button>
+</form>
+</section>
+<div id="main">
+<div class="grid" id="stats"></div>
+<section class="card">
+<h2>📏 Nhập số đo</h2>
+<form id="addForm">
+<div class="grid">
+<div><label for="d">Ngày đo</label><input id="d" type="date" required></div>
+<div><label for="h">Chiều cao (cm)</label><input id="h" inputmode="decimal" placeholder="VD: 127,5" required></div>
+<div><label for="w">Cân nặng (kg)</label><input id="w" inputmode="decimal" placeholder="VD: 25,4" required></div>
+</div>
+<button id="addBtn">Lưu số đo</button>
+</form>
+</section>
+<section class="card"><h2>📈 Chiều cao (cm)</h2><div id="chartH"></div></section>
+<section class="card"><h2>⚖️ Cân nặng (kg)</h2><div id="chartW"></div><small>Xanh đậm: số đo của bé · Xanh lá: trung bình · Cam: -2SD và +2SD</small></section>
+<section class="card"><h2>🗂️ Lịch sử</h2><div class="scroll"><table><thead><tr><th>Ngày</th><th>Tuổi</th><th>Cao</th><th>Nặng</th><th>BMI</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</div>
+<section class="card">
+<details><summary>☁️ Đồng bộ GitHub và sao lưu</summary>
+<form id="ghForm">
+<label for="repo">Kho dữ liệu riêng tư (tài-khoản/tên-kho)</label><input id="repo" placeholder="vd: lt/banhbao-data" autocapitalize="off">
+<label for="token">Fine-grained token</label><input id="token" type="password" autocomplete="off">
+<button>Lưu và đồng bộ</button><button type="button" class="alt" id="edit">Sửa hồ sơ</button>
+<button type="button" class="alt" id="export">Xuất sao lưu</button><button type="button" class="alt" id="importBtn">Nhập sao lưu</button>
+<input type="file" id="file" accept=".json,application/json" class="hide">
+</form></details>
+<button id="logout" class="alt">Đăng xuất</button>
+</section>
+</div>
+<div id="msg" role="status"></div>
+<p class="muted">Số liệu chuẩn bé trai 0–10 tuổi theo bảng bạn cung cấp. Kết quả chỉ để tham khảo, không thay cho bác sĩ.</p>
+</main>
+<script src="chuan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
